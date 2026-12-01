@@ -20,7 +20,7 @@ id: android10
 name: Android 10
 androidVersion: "10"
 description: AOSP10 虚拟机
-defaultRomVersion: 1.0.1
+defaultRomVersion: 1.0.3
 minAppVersionCode: 105
 
 # 客体 .so 的承载方式（docs/rom-package/04 §3.3）：apk / rom / both。

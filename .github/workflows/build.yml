@@ -158,6 +158,19 @@ jobs:
           sh bridges/build-camera-a10.sh
           test -f bridges/camera/lib/camera.a10vm.so
           test -f bridges/camera/bin/camera-provider
+          test -f bridges/camera/bin/cameraserver
+          # 跨域搬可执行件踩过 32 位那次（真机 "is 32-bit instead of 64-bit"），
+          # 位宽与机器类型必须由 CI 断言，不靠人看日志。
+          python3 - <<'PY'
+          import pathlib
+          for name, folder in (("camera.a10vm.so", "lib"), ("camera-provider", "bin"), ("cameraserver", "bin")):
+              path = pathlib.Path("bridges/camera") / folder / name
+              header = path.read_bytes()[:20]
+              assert header[:4] == b"\x7fELF", name + " is not ELF"
+              assert header[4] == 2, name + " is not ELF64"
+              assert int.from_bytes(header[18:20], "little") == 183, name + " is not AArch64"
+          print("camera artifacts are ELF64 AArch64")
+          PY
 
       - name: Generate A10 runtime data and DEX
         run: |
@@ -194,6 +207,9 @@ jobs:
           props = pathlib.Path("prepared/assets/guest-runtime/guest.prop").read_text(encoding="utf-8")
           assert "config.disable_cameraservice=false" in props, "cameraservice still disabled"
           assert "ro.hardware.camera=a10vm" in props, "camera HAL name missing"
+          # MediaProfiles 的候选路径是相对路径，而 app 进程的 CWD 是实例目录；没有这条绝对路径，
+          # CamcorderProfile 全空，Camera2 会以 "Could not find supported video qualities." 闪退。
+          assert "media.settings.xml=/vendor/etc/media_profiles_V1_0.xml" in props, "media profiles path missing"
           for entry in data["files"]:
               path = pathlib.Path("prepared/jniLibs/arm64-v8a") / entry["name"]
               assert path.is_file() and path.stat().st_size == entry["bytes"], str(path)

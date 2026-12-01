@@ -152,4 +152,8 @@ fi
     "$AV/media/libmedia/aidl/android/IGraphicBufferSource.aidl" \
     "$AV/media/libmedia/aidl/android/IOMXBufferSource.aidl"
 cp "$AV/media/libmedia/aidl/android/IOMXNode.h" "$GEN/android/IOMXNode.h"
+# cameraserver 的 CameraService.h 要 BnSensorPrivacyListener，它来自 frameworks/native 的
+# sensorprivacy aidl；用同一支钉住的 aidl 生成，不另起一套。
+"$aidl_bin" --lang=cpp -I"$NATIVE/libs/sensorprivacy/aidl" -o"$AIDLGEN" -h"$GEN" \
+    "$NATIVE/libs/sensorprivacy/aidl/android/hardware/ISensorPrivacyListener.aidl"
 printf '接口头就位：%s 个\n' "$(find "$GEN" -name '*.h' | wc -l)"

@@ -7,6 +7,45 @@
 
 static HostCameraHal* host(camera_device* device) { return static_cast<HostCameraHal*>(device->priv); }
 
+// 宿主相机常常不报 video-size-values（Camera.getSupportedVideoSizes() 返回 null），
+// 而 HAL1 的 legacy mapper 只用这套参数合成 MediaRecorder 的输出尺寸。缺了它，
+// 任何要列录像规格的应用都会拿到空列表，Camera2 会直接抛
+// "Could not find supported video qualities." 然后反复重启。
+namespace {
+
+std::string paramValue(const std::string& parameters, const char* name) {
+    const std::string key = std::string(name) + "=";
+    size_t start = 0;
+    while (start <= parameters.size()) {
+        size_t end = parameters.find(';', start);
+        if (end == std::string::npos) end = parameters.size();
+        if (parameters.compare(start, key.size(), key) == 0)
+            return parameters.substr(start + key.size(), end - start - key.size());
+        start = end + 1;
+    }
+    return std::string();
+}
+
+void putParam(std::string& parameters, const char* name, const std::string& value) {
+    if (value.empty() || !paramValue(parameters, name).empty()) return;
+    if (!parameters.empty() && parameters.back() != ';') parameters += ';';
+    parameters += std::string(name) + "=" + value;
+}
+
+std::string completeParameters(std::string parameters) {
+    const std::string preview = paramValue(parameters, "preview-size");
+    std::string sizes = paramValue(parameters, "preview-size-values");
+    if (sizes.empty()) sizes = preview;
+    putParam(parameters, "video-size-values", sizes);
+    putParam(parameters, "video-size", preview);
+    putParam(parameters, "preferred-preview-size-for-video", preview);
+    putParam(parameters, "preview-fps-range-values", "15000,30000");
+    putParam(parameters, "preview-fps-range", "15000,30000");
+    return parameters;
+}
+
+}  // namespace
+
 void HostCameraHal::updateSize() {
     size_t offset = parameters.find("preview-size=");
     if (offset != std::string::npos) sscanf(parameters.c_str() + offset + 13, "%dx%d", &width, &height);
@@ -18,6 +57,12 @@ int HostCameraHal::open(int id) {
     if (status) return status;
     if (!control.get(&session) || !control.getString(&parameters, 65536) || !events.valid() || !events.put(session))
         return -EIO;
+    parameters = completeParameters(parameters);
+    // 每次开会话打一行，够判断能力协商；不要打进 get/set_parameters 的热路径。
+    fprintf(stdout, "host_camera_session id=%d preview=%s video_sizes=%zu\n", id,
+            paramValue(parameters, "preview-size").c_str(),
+            paramValue(parameters, "video-size-values").size());
+    fflush(stdout);
     updateSize();
     reader = std::thread(&HostCameraHal::readEvents, this);
     return 0;
@@ -32,7 +77,7 @@ int HostCameraHal::command(int code, const std::string* text, int value) {
         std::string result;
         if (!control.getString(&result, 65536)) return -EIO;
         std::lock_guard<std::mutex> lock(state);
-        parameters = result;
+        parameters = completeParameters(result);
         updateSize();
         if (code == 2) return configureWindow();
     }

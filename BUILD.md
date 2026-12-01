@@ -308,9 +308,24 @@ runtime/build/lib 四件 + 镜像的 libc++、libnativewindow、libhardware、li
 | --- | --- | --- |
 | `camera.a10vm.so` | `/vendor/lib64/hw/` | HAL1 模块，命令与帧都走宿主相机桥的 socket |
 | `camera-provider` | `/vendor/bin/hw/a10vm-camera-provider` | provider@2.4 的 `legacy/0`，把 HAL1 包成 `device@1.0/legacy/N` |
+| `cameraserver` | `/system/bin/cameraserver` | 相机服务进程；镜像那份是 32 位 ARM，客体跑不了 |
 
-`cameraserver` 用镜像自带那一份，`prepare-a10.py` 只按 logical 名登记，不重编。provider 只走 HAL1，
-`getCameraDeviceInterface_V3_x` 直接回 `METHOD_NOT_SUPPORTED`，不碰 HAL3。
+镜像里的 `/system/bin/cameraserver` 是 `ELF32 ARM`。真机实例 `1796135190208` 上 exec 它得到
+`is 32-bit instead of 64-bit`，相机 app 就一直卡在等 CameraService。所以服务进程也自己编，
+服务体仍然用镜像的 `libcameraservice.so`。它要 `CameraService.h`，后者引用 frameworks/native 的
+sensorprivacy AIDL，这一步由 `runtime/build-media-tools.sh` 一并生成。
+
+provider 只走 HAL1，`getCameraDeviceInterface_V3_x` 直接回 `METHOD_NOT_SUPPORTED`，不碰 HAL3。
+
+种子属性里有一条 `media.settings.xml=/vendor/etc/media_profiles_V1_0.xml`。原因不是配置洁癖：
+`MediaProfiles` 的候选路径是相对路径，而客体 app 进程的 CWD 是实例目录而不是 rootfs，
+相对路径会落到宿主目录上找不到，`CamcorderProfile` 退回空默认实例，任何要列录像规格的应用
+（例如 Camera2）都会以 `Could not find supported video qualities.` 闪退。
+
+HAL1 的能力协商写在 `HostCameraHal.cpp`：开会话时补齐 `video-size-values`、`video-size`、
+`preferred-preview-size-for-video` 与 `preview-fps-range(-values)`，只在缺的时候补。宿主相机不报
+`video-size-values` 时，legacy 映射器算不出 MediaRecorder 的输出尺寸，Camera2 会以
+"Could not find supported video qualities." 闪退，这不是应用的问题。
 
 种子属性里 `config.disable_cameraservice` 必须是 `false`、`ro.hardware.camera` 必须是 `a10vm`，
 否则 SystemServer 直接跳过 CameraService，前面两件都白搭。这两条写在 `vendor/runtime-data/guest.prop`，

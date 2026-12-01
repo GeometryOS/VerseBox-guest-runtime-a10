@@ -359,7 +359,7 @@ ROM 1.0.1 当前作为**无效实验**保留。下一步先取同一刷新卡停
 - 本地已跑：11 个单测通过（清单结构、maxcv 选择、固定版本下限、清单篡改拒绝）。
 - 尚未做：GitHub Actions 实跑、按新目录重建产物、真机验证。
 
-## 11. 2026-12-01 · 相机链路补进 A10（未在 CI 与真机验证）
+## 11. 2026-12-01 · 相机链路补进 A10（真机已确认，CI 待绿）
 
 结论先说：A10 的相机不是驱动坏了，是客体侧这条链路从来没进本仓库。
 
@@ -400,6 +400,57 @@ ROM 1.0.1 当前作为**无效实验**保留。下一步先取同一刷新卡停
    `manifestFiles=1061`、`manifestData=2208`、`payloadFiles=3269`，`--verify-only` 通过。
    相机两件在 `payload/lib`，VINTF 片段在 `payload/rootfs/vendor/etc/vintf/manifest/a10vm-camera.xml`。
 7. 删掉 `bridges/camera` 重编一次，两件产物字节与 sha256 与首次完全相同（上表两个值）。
+9. 真机取证（实例 `1796135190208`，ROM 1.0.1）：`framework-camera-provider.log` 有 `host_camera_provider_ready=1`，
+   宿主 `host-camera-capabilities.json` 为 `[0,1]`（两路朝向 0 与 1），但 `framework-camera.log` 只有两行：
+
+   ```
+   error: ".../liba10vm-camera-8f324cad61ea320e1fe6.so" is 32-bit instead of 64-bit
+   linker: error: ".../liba10vm-camera-8f324cad61ea320e1fe6.so" is 32-bit instead of 64-bit
+   ```
+
+   意思是 cameraserver 根本没起来，相机 app 一直卡在等 CameraService。
+   根因：镜像的 `rootfs/system/bin/cameraserver` 是 `ELF32 ARM`，而客体是纯 arm64（`llvm-readelf -h` 直接可证）。
+10. 修法：`cameraserver` 改成自编。`bridges/build-camera-a10.sh` 用 AOSP 10 的 `frameworks/av/camera/cameraserver/main_cameraserver.cpp`
+   编出 8,664 B 的 ELF64 可执行件（sha256 `033b8fae0b4fd3121f0098da94b5c31dc4b7e0a71ff054956ef77f9ef8bc3ebf`），
+   服务体仍用镜像的 `libcameraservice.so`；`CameraService.h` 要的 sensorprivacy AIDL 由 `runtime/build-media-tools.sh`
+   一并生成，取源清单加了一行 `frameworks/native … libs/sensorprivacy`；`prepare-a10.py` 的 `cameraserver` 来源改成本仓库产物。
+12. 真机第二轮（实例 `1796138080300`，新包）：cameraserver 起来了——`framework-camera.log` 里
+    `CameraService started (pid=24866)`、`Camera provider legacy/0 ready with 2 camera devices`，
+    32 位问题已消失。但相机 app 变成**闪退循环**：`ActivityManager: Process com.android.camera2 (pid …) has died`，
+    应用日志给了真因：
+
+    ```
+    java.lang.RuntimeException: Unable to start activity ...CameraActivity:
+      java.lang.IllegalArgumentException: Could not find supported video qualities.
+    ```
+
+    HAL1 的 legacy 映射器只用参数串里的 `video-size-values` 合成 MediaRecorder 的输出尺寸，
+    而宿主相机经常不报这一项（`getSupportedVideoSizes()` 返回 null），于是录像规格列表为空，Camera2 直接抛异常。
+13. 修法：`HostCameraHal` 在开会话时补齐 `video-size-values`、`video-size`、`preferred-preview-size-for-video`
+    与 `preview-fps-range(-values)`（缺才补，已有不动），并打一行 `host_camera_session id=… preview=… video_sizes=…`
+    到 provider 日志；`camera.a10vm.so` 37,784 B、sha256 `77608d70e9f09dca4e81a3a6fb729f431fcec8259d3433302ee99921ff81fa83`。
+14. 真机第三轮（实例 `1796139105238`）：HAL 新版已加载（provider 日志有 `host_camera_session id=0 preview=640x480 video_sizes=292`），
+    但 Camera2 仍以同一句 `Could not find supported video qualities.` 闪退。反汇编 `Camera2.apk` 的 `SettingsUtil.getNextSupportedVideoQualityIndex`
+    后确认判据是 `CamcorderProfile.hasProfile(cameraId, quality)` 全为 false；客人日志给出直接证据：
+
+    ```
+    MediaProfiles: Could not find a validated xml file. Using the default instance instead.
+    ```
+
+    真因：`MediaProfiles` 的候选路径是**相对路径**（`vendor/etc/media_profiles_V1_0.xml`，无前导斜杠），
+    而客体 app 进程的 CWD 是实例目录 `<instance>/vm`（`/proc/<pid>/cwd` 实测），不是 rootfs；
+    相对路径被内核按 CWD 解析，落在宿主目录上找不到，于是 CamcorderProfile 退回空默认实例。
+16. 真机确认（维护者，2026-12-01 深夜）：新建实例里相机可用。这一条是人工结论，不是 CI 结论。
+17. 为了让这一类问题不再靠人读日志，CI 补了两道断言：`Build camera bridge` 里逐件检查三件的
+    `Class: ELF64` 与 `Machine: AArch64`（32 位 cameraserver 那次就是漏了这条），
+    `Verify prepared manifest` 里断言 `media.settings.xml=/vendor/etc/media_profiles_V1_0.xml`
+    （少了它 CamcorderProfile 全空，Camera2 必崩）。本机用同一段断言对 `prepared/` 复跑通过。
+15. 修法：种子属性加 `media.settings.xml=/vendor/etc/media_profiles_V1_0.xml`（绝对路径，走路径桥），
+    `MediaProfiles` 会优先读这条属性，不再走相对路径。新包 666,792,565 B、
+    sha256 `2fc3e0ca98ba1742355252dae594c37372cb03a880efd65b0b1aa80ed841e631`。
+11. 同版本重出的包（第 15 条之后的最新一份）：`dist/android10@1.0.1/versebox-android10-1.0.1.zip` 666,792,565 B、
+   sha256 `f599533ebcc2a2bd1b64e6f5c9cadf9253ddeeaa2a342a545de90d77e159fe32`，`manifestFiles=1061`、`manifestData=2208`。
+   前两份（`b42db2ca…` 666,790,958 B、`f599533e…` 666,792,537 B）分别只修了 cameraserver 位宽与 HAL1 录像能力，已被这份取代。
 8. 第一版提交漏了编排，CI 红在 `prepare-a10.py`：`缺少相机件 bridges/camera/lib/camera.a10vm.so`。
    补的是 `.github/workflows/build.yml`：新增 `Build camera bridge` 步骤（排在媒体组之后、生成运行数据之前）、
    缓存路径加 `bridges/camera`、`Verify prepared manifest` 的计数改成 1061 / 2208 并断言三件掉位、

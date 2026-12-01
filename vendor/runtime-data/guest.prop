@@ -31,6 +31,10 @@ ro.kernel.qemu.gles=1
 ro.sf.lcd_density=480
 # 相机走本仓库的 HAL1 与 provider，SystemServer 不能跳过 CameraService。
 config.disable_cameraservice=false
+# MediaProfiles 优先读 media.settings.xml，否则用相对路径，而客体 app 进程的 CWD 是实例目录
+# 而不是 rootfs，相对路径落在 hosts 上找不到，CamcorderProfile 全空，Camera2 会以
+# "Could not find supported video qualities." 闪退。这里给绝对路径，走路径桥。
+media.settings.xml=/vendor/etc/media_profiles_V1_0.xml
 ro.vndk.version=29
 ro.product.first_api_level=29
 ro.crypto.state=unencrypted

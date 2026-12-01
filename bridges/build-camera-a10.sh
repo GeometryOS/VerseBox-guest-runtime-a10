@@ -7,10 +7,12 @@
 # 产物（bridges/camera/lib 与 bridges/camera/bin）：
 #   camera.a10vm.so   ro.hardware.camera=a10vm 时 hw_get_module 加载的 HAL1 模块
 #   camera-provider   provider@2.4 的 legacy/0 实例，把 HAL1 包成 device@1.0/legacy/N
+#   cameraserver      客体侧的相机服务进程，服务体用镜像里的 libcameraservice.so
 #
-# 镜像里既没有相机 HAL 也没有 provider 服务，这两件只能由本仓库产出；cameraserver 用镜像
-# 自带那份，由 prepare 按 logical 名登记。链接闭包取两处：媒体组已经抽好的镜像库在
-# runtime/build/media/lib，相机自己的 HIDL 库直接按 rootfs 里的路径取。
+# 镜像里既没有相机 HAL 也没有 provider 服务，这两件只能由本仓库产出。镜像那份
+# /system/bin/cameraserver 是 32 位 ARM（ELF32），客体是纯 arm64，exec 它只会得到
+# "is 32-bit instead of 64-bit"，所以服务进程也要自己编。链接闭包取两处：媒体组已经
+# 抽好的镜像库在 runtime/build/media/lib，相机自己的 HIDL 库按 rootfs 里的路径取。
 set -eu
 : "${MODULE:=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
 . "$(dirname -- "$0")/compile.sh"
@@ -19,6 +21,7 @@ set +u
 
 NATIVE="$MODULE/vendor/native"
 UP="$RT/upstream"
+AV="$UP/frameworks/av"
 HW="$UP/hardware/interfaces/camera"
 SYSMI="$UP/system/media"
 LIBHIDL="$UP/system/libhidl"
@@ -34,12 +37,14 @@ for required in "$NATIVE/HostCameraHal.cpp" "$NATIVE/HostCameraFrames.cpp" \
                  "$NATIVE/HostCameraProvider.cpp" \
                  "$GEN/android/hardware/camera/provider/2.4/ICameraProvider.h" \
                  "$HW/device/1.0/default/CameraDevice.cpp" \
+                 "$AV/camera/cameraserver/main_cameraserver.cpp" \
                  "$HW/common/1.0/default/CameraModule.cpp" \
                  "$LIBHIDL/transport/allocator/1.0/default/AshmemAllocator.cpp" \
                  "$DEPS/libhardware.so" \
                  "$CAMERALIB/android.hardware.camera.provider@2.4.so" \
                  "$CAMERALIB/android.hardware.camera.device@1.0.so" \
-                 "$CAMERALIB/android.hardware.camera.common@1.0.so" ; do
+                 "$CAMERALIB/android.hardware.camera.common@1.0.so" \
+                 "$CAMERALIB/libcameraservice.so" ; do
     if [ ! -f "$required" ]; then
         printf 'camera: 缺 %s\n' "$required" >&2
         printf 'camera: HIDL 头靠 sh runtime/build-media-tools.sh，源码靠 python runtime/fetch-a10-sources.py\n' >&2
@@ -54,7 +59,8 @@ crt_pie
 camera_libraries() {
     for path in "$DEPS"/*.so "$CAMERALIB"/android.hardware.camera.provider@2.4.so \
                 "$CAMERALIB"/android.hardware.camera.device@1.0.so \
-                "$CAMERALIB"/android.hardware.camera.common@1.0.so ; do
+                "$CAMERALIB"/android.hardware.camera.common@1.0.so \
+                "$CAMERALIB"/libcameraservice.so ; do
         [ -f "$path" ] && printf '%s\n' "$path"
     done
 }
@@ -86,6 +92,7 @@ camera_compile() {
         -I"$UP/frameworks/native/libs/nativebase/include" \
         -I"$UP/frameworks/native/libs/gui/include" -I"$UP/frameworks/native/libs/ui/include" \
         -I"$UP/frameworks/native/libs/nativewindow/include" \
+        -I"$UP/frameworks/native/opengl/include" \
         -I"$UP/frameworks/native/libs/arect/include" -I"$UP/frameworks/native/libs/math/include" \
         -I"$UP/frameworks/av/camera/include" -I"$UP/frameworks/av/camera/include/camera" \
         -I"$UP/frameworks/av/media/libmedia/include" \
@@ -127,9 +134,19 @@ ld.lld -pie -e _start -dynamic-linker /system/bin/linker64 -z now -z relro -z ma
     "$LIBCXX" "$LIBUNWIND" "$LIBM" "$LIBDL" "$LIBC" \
     "$LINKER" "$BUILTINS" "$OUT/obj/crt/crtend.o" -o "$GOUT/bin/camera-provider"
 
-# 两件都只许依赖运行时闭包与镜像里已有的库：相机组不产出第三方 .so，
+# cameraserver：镜像那份 /system/bin/cameraserver 是 32 位 ARM，客体是纯 arm64，
+# exec 它只会得到 "is 32-bit instead of 64-bit"；服务体仍用镜像的 libcameraservice.so。
+camera_compile "$AV/camera/cameraserver/main_cameraserver.cpp" "$GOBJ/cameraserver.o" \
+    -I"$AV/services/camera/libcameraservice"
+ld.lld -pie -e _start -dynamic-linker /system/bin/linker64 -z now -z relro -z max-page-size=4096 \
+    --hash-style=gnu --eh-frame-hdr --build-id=sha1 --no-undefined --as-needed \
+    "$OUT/obj/crt/crtbegin.o" "$GOBJ/cameraserver.o" $(camera_libraries) \
+    "$LIBCXX" "$LIBUNWIND" "$LIBM" "$LIBDL" "$LIBC" \
+    "$LINKER" "$BUILTINS" "$OUT/obj/crt/crtend.o" -o "$GOUT/bin/cameraserver"
+
+# 三件都只许依赖运行时闭包与镜像里已有的库：相机组不产出第三方 .so，
 # 任何一条 NEEDED 落在这两处之外，说明链接进了别处的东西。
-for f in "$GOUT/lib/camera.a10vm.so" "$GOUT/bin/camera-provider"; do
+for f in "$GOUT/lib/camera.a10vm.so" "$GOUT/bin/camera-provider" "$GOUT/bin/cameraserver"; do
     llvm-readelf -hlWd "$f" > "$f.elf.txt"
     llvm-nm -u "$f" > "$f.undefined.txt"
     for needed in $(llvm-readelf -d "$f" | sed -n 's/.*Shared library: \[\(.*\)\].*/\1/p'); do
@@ -145,7 +162,7 @@ for f in "$GOUT/lib/camera.a10vm.so" "$GOUT/bin/camera-provider"; do
 done
 
 printf 'camera finished\n'
-for f in "$GOUT/lib/camera.a10vm.so" "$GOUT/bin/camera-provider"; do
+for f in "$GOUT/lib/camera.a10vm.so" "$GOUT/bin/camera-provider" "$GOUT/bin/cameraserver"; do
     printf '  %s  %s  %s\n' "$(wc -c < "$f" | tr -d ' ')" \
         "$(sha256sum -t "$f" | cut -d ' ' -f 1)" "$(basename "$f")"
 done

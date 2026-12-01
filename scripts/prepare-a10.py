@@ -116,12 +116,12 @@ PINNED_DATA_REASON = {
     "guest-runtime/system-image-paths.json": "旧流水线生成，生成器尚未迁入",
     "guest-runtime/guest.prop": "旧流水线生成，生成器尚未迁入",
 }
-# 相机组：HAL1 模块与 provider 是本仓库产物，cameraserver 用镜像里那一份。
+# 相机组三件都是本仓库产物：镜像的 /system/bin/cameraserver 是 32 位 ARM，客体跑不了。
 # 落位与旧域的相机桥一致：hw_get_module 按裸名 dlopen，模块必须出现在 /vendor/lib64/hw。
 CAMERA_NATIVE = {
     "camera.a10vm.so": ("bridges/camera/lib/camera.a10vm.so", "/vendor/lib64/hw/camera.a10vm.so"),
     "camera-provider": ("bridges/camera/bin/camera-provider", "/vendor/bin/hw/a10vm-camera-provider"),
-    "cameraserver": ("rootfs/system/bin/cameraserver", "/system/bin/cameraserver"),
+    "cameraserver": ("bridges/camera/bin/cameraserver", "/system/bin/cameraserver"),
 }
 CAMERA_DATA = {
     "guest-runtime/rootfs/vendor/etc/vintf/manifest/a10vm-camera.xml": "vendor/native/host-camera.xml",

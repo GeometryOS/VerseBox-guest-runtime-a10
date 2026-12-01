@@ -125,6 +125,8 @@ CAMERA_NATIVE = {
 }
 CAMERA_DATA = {
     "guest-runtime/rootfs/vendor/etc/vintf/manifest/a10vm-camera.xml": "vendor/native/host-camera.xml",
+    # 没有这一份，PackageManager 就没有 android.hardware.camera.any，第三方应用会当设备没有相机。
+    "guest-runtime/rootfs/system/etc/permissions/android.hardware.camera.xml": "vendor/native/android.hardware.camera.xml",
 }
 # 种子属性由本仓库生成器接管：相机开关必须写在里面，所以这一条不再要求与身份表逐字节相同，
 # 差异会连同前后哈希记进 prepare-report.json 的 replaced。

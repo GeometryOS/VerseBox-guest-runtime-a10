@@ -440,7 +440,14 @@ ROM 1.0.1 当前作为**无效实验**保留。下一步先取同一刷新卡停
     真因：`MediaProfiles` 的候选路径是**相对路径**（`vendor/etc/media_profiles_V1_0.xml`，无前导斜杠），
     而客体 app 进程的 CWD 是实例目录 `<instance>/vm`（`/proc/<pid>/cwd` 实测），不是 rootfs；
     相对路径被内核按 CWD 解析，落在宿主目录上找不到，于是 CamcorderProfile 退回空默认实例。
-16. 真机确认（维护者，2026-12-01 深夜）：新建实例里相机可用。这一条是人工结论，不是 CI 结论。
+16. 真机确认（维护者，2026-12-01 深夜）：新建实例里系统相机可用。这一条是人工结论，不是 CI 结论。
+18. 真机第四轮（实例 `1796140308267`）：系统相机能用，Via 扫码显示无相机。`framework-camera.log` 里只有
+    `com.android.camera2` 的 connect，Via 一次没连过 cameraserver，说明它在能力位那一步就退出了。
+    根因：镜像 `system/etc/permissions` 里没有 camera 那一份，`handheld_core_hardware.xml` 只声明了
+    `android.hardware.camera`，没有第三方普遍查的 `android.hardware.camera.any`。
+19. 修法：新增 `vendor/native/android.hardware.camera.xml`（声明 `camera` 与 `camera.any`），
+    由 `prepare-a10.py` 落进 `system/etc/permissions/`；CI 断言该文件存在且含 `camera.any`，
+    data 计数从 2208 变 2209。新包落在 `dist/android10@1.0.3/`（版本号由维护者升到 1.0.3）。
 17. 为了让这一类问题不再靠人读日志，CI 补了两道断言：`Build camera bridge` 里逐件检查三件的
     `Class: ELF64` 与 `Machine: AArch64`（32 位 cameraserver 那次就是漏了这条），
     `Verify prepared manifest` 里断言 `media.settings.xml=/vendor/etc/media_profiles_V1_0.xml`

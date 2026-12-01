@@ -317,6 +317,10 @@ sensorprivacy AIDL，这一步由 `runtime/build-media-tools.sh` 一并生成。
 
 provider 只走 HAL1，`getCameraDeviceInterface_V3_x` 直接回 `METHOD_NOT_SUPPORTED`，不碰 HAL3。
 
+能力位也是产物：`vendor/native/android.hardware.camera.xml` 声明 `android.hardware.camera` 与
+`android.hardware.camera.any`，由 `prepare-a10.py` 落进 `system/etc/permissions/`。镜像是 redroid 的，
+那份文件它没带；缺了它第三方应用会把设备当成没有相机，系统相机却照样能用。
+
 种子属性里有一条 `media.settings.xml=/vendor/etc/media_profiles_V1_0.xml`。原因不是配置洁癖：
 `MediaProfiles` 的候选路径是相对路径，而客体 app 进程的 CWD 是实例目录而不是 rootfs，
 相对路径会落到宿主目录上找不到，`CamcorderProfile` 退回空默认实例，任何要列录像规格的应用

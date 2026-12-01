@@ -196,7 +196,7 @@ jobs:
           data = json.loads(manifest.read_text(encoding="utf-8"))
           assert data["guestSdk"] == 29 and data["frameworkSdk"] == 29, "guest SDK mismatch"
           assert len(data["files"]) == 1061, "unexpected native count"
-          assert len(data["data"]) == 2208, "unexpected data count"
+          assert len(data["data"]) == 2209, "unexpected data count"
           # 相机在客体里不是可选装饰：三件少一件，cameraserver 就枚举不到设备。
           logical = {entry["logical"]: entry for entry in data["files"]}
           for name, guest in (("camera.a10vm.so", "/vendor/lib64/hw/camera.a10vm.so"),
@@ -210,6 +210,11 @@ jobs:
           # MediaProfiles 的候选路径是相对路径，而 app 进程的 CWD 是实例目录；没有这条绝对路径，
           # CamcorderProfile 全空，Camera2 会以 "Could not find supported video qualities." 闪退。
           assert "media.settings.xml=/vendor/etc/media_profiles_V1_0.xml" in props, "media profiles path missing"
+          # 第三方应用查的是 android.hardware.camera.any；镜像里没有这份声明，缺了它就会显示"无相机"。
+          features = pathlib.Path("prepared/assets/guest-runtime/rootfs/system/etc/permissions/android.hardware.camera.xml")
+          assert features.is_file(), "camera feature declaration missing"
+          text = features.read_text(encoding="utf-8")
+          assert "android.hardware.camera.any" in text, "camera.any feature missing"
           for entry in data["files"]:
               path = pathlib.Path("prepared/jniLibs/arm64-v8a") / entry["name"]
               assert path.is_file() and path.stat().st_size == entry["bytes"], str(path)

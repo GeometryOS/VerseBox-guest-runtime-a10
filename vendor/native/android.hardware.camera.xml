@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Redroid 10 的 system/etc/permissions 里没有 camera 这一份，handheld_core_hardware.xml
+     也只声明了 android.hardware.camera；应用普遍查的是 camera.any，查不到就认为设备没有相机。
+     这里只声明本客体确实具备的两条，flash、autofocus 这类按实际能力再补。 -->
+<permissions>
+    <feature name="android.hardware.camera" />
+    <feature name="android.hardware.camera.any" />
+</permissions>

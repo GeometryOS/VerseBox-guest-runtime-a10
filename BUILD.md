@@ -185,7 +185,7 @@ sh scripts/build-a10.sh --skip-rom       # 不产 ROM 包，只出 prepared 与 
 | L4 | Binder 与 HwBinder 传输 | `bridges/build-binder-a10.sh`，源码在 `vendor/binder`，产物在 `bridges/{lib/registry,bin}` | 有（2026-11-19）：七个库加两个进程，符号面与 `prepared` 那份相同 |
 | L5 | 设备、日志、管理器策略 | `bridges/build-devices-a10.sh`，源码在 `vendor/native`，产物在 `bridges/devices/lib` | 有（2026-11-19）：五件，缺的导出符号为 0，两件的未定义集合与 `prepared` 完全相同 |
 | L6 | 图形兼容层 | `bridges/build-graphics-a10.sh`，源码在 `vendor/graphics`，产物在 `bridges/graphics/lib`；宿主端点在 app 侧 | 有（2026-11-19）：六个客体库，codec id 与宿主渲染器内嵌的那个一致，符号面与 `prepared` 那份相同 |
-| L7 | 可选桥：网络、音频、媒体、相机 | `bridges/build-media-a10.sh` 出网络与音频两件、媒体七件；`bridges/build-camera-a10.sh` 出相机两件，接口头都由 `runtime/build-media-tools.sh` 在 WSL 里生成 | 有（2026-12-01）：网络、音频、媒体七件已通；相机两件落地，`camera.a10vm.so` 32,912 B、`camera-provider` 196,752 B |
+| L7 | 可选桥：网络、音频、媒体、相机 | `bridges/build-media-a10.sh` 出网络与音频两件、媒体七件；`bridges/build-camera-a10.sh` 出相机两件，接口头都由 `runtime/build-media-tools.sh` 在 WSL 里生成 | 已交付（2026-12-01）：网络、音频、媒体七件已通；相机两件 `camera.a10vm.so` 32,912 B、`camera-provider` 196,752 B，CI 与真机待验 |
 | L8 | prepared 与清单 | `scripts/prepare-a10.py` 只出"项目件"那一半；镜像那一半仍由 `scripts/extract-a10-inputs.py` 与参考 APK 提供 | 部分（2026-11-19）：`staged=31 missing=9 host=2`，逐件带来源标签 |
 | L9 | dex | `bridges/build-dex-a10.sh` 出客体侧 `libdexfile.so`（dex-cache 单元）；`framework-check.dex` 与 `runtime-check.dex` 仍随 prepared 从参考 APK 抽出 | 部分（2026-11-19）：`libdexfile` 已自产，两个 check dex 还要 S5 |
 | L10 | app 侧消费 | app 仓库的 `:guest-runtime` 与 `rom-embed.json` | 不在本仓库 |
@@ -318,6 +318,10 @@ runtime/build/lib 四件 + 镜像的 libc++、libnativewindow、libhardware、li
 
 判据三条：两件的 NEEDED 全部落在运行时闭包与镜像已有的库里；删掉 `bridges/camera` 重跑产物同哈希；
 真机上 `cameraserver` 枚举出设备、桌面出现相机图标。第三条由人点一次启动，Agent 只读日志。
+
+CI 里这一段是 `Build camera bridge`，排在媒体组之后、生成运行数据之前，缓存路径里有 `bridges/camera`。
+`Verify prepared manifest` 会断言三件的 `guestPath`、`hostCameraBridge` 与种子属性两条，
+少一条直接红——相机在客体里不是可选装饰，缺了就是桌面没有相机图标。
 
 ### 4.8 项目件落位
 

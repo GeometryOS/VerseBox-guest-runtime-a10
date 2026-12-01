@@ -94,6 +94,7 @@ jobs:
             bridges/derived
             bridges/graphics
             bridges/media
+            bridges/camera
             bridges/dex
             bridges/properties
             bridges/devices
@@ -150,6 +151,14 @@ jobs:
           test -f bridges/dex/lib/libdexfile.so
           test -f bridges/media/lib/libnetd_client.so
 
+      - name: Build camera bridge
+        run: |
+          set -e
+          export PATH="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin:${PATH}"
+          sh bridges/build-camera-a10.sh
+          test -f bridges/camera/lib/camera.a10vm.so
+          test -f bridges/camera/bin/camera-provider
+
       - name: Generate A10 runtime data and DEX
         run: |
           set -e
@@ -173,8 +182,18 @@ jobs:
           assert manifest.is_file(), "missing " + str(manifest)
           data = json.loads(manifest.read_text(encoding="utf-8"))
           assert data["guestSdk"] == 29 and data["frameworkSdk"] == 29, "guest SDK mismatch"
-          assert len(data["files"]) == 1058, "unexpected native count"
-          assert len(data["data"]) == 2207, "unexpected data count"
+          assert len(data["files"]) == 1061, "unexpected native count"
+          assert len(data["data"]) == 2208, "unexpected data count"
+          # 相机在客体里不是可选装饰：三件少一件，cameraserver 就枚举不到设备。
+          logical = {entry["logical"]: entry for entry in data["files"]}
+          for name, guest in (("camera.a10vm.so", "/vendor/lib64/hw/camera.a10vm.so"),
+                              ("camera-provider", "/vendor/bin/hw/a10vm-camera-provider"),
+                              ("cameraserver", "/system/bin/cameraserver")):
+              assert logical[name]["guestPath"] == guest, "camera entry: " + name
+          assert data.get("hostCameraBridge") is True, "hostCameraBridge missing"
+          props = pathlib.Path("prepared/assets/guest-runtime/guest.prop").read_text(encoding="utf-8")
+          assert "config.disable_cameraservice=false" in props, "cameraservice still disabled"
+          assert "ro.hardware.camera=a10vm" in props, "camera HAL name missing"
           for entry in data["files"]:
               path = pathlib.Path("prepared/jniLibs/arm64-v8a") / entry["name"]
               assert path.is_file() and path.stat().st_size == entry["bytes"], str(path)

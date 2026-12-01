@@ -359,7 +359,7 @@ ROM 1.0.1 当前作为**无效实验**保留。下一步先取同一刷新卡停
 - 本地已跑：11 个单测通过（清单结构、maxcv 选择、固定版本下限、清单篡改拒绝）。
 - 尚未做：GitHub Actions 实跑、按新目录重建产物、真机验证。
 
-## 11. 2026-12-01 · 相机链路补进 A10（未在真机验证）
+## 11. 2026-12-01 · 相机链路补进 A10（未在 CI 与真机验证）
 
 结论先说：A10 的相机不是驱动坏了，是客体侧这条链路从来没进本仓库。
 
@@ -400,12 +400,17 @@ ROM 1.0.1 当前作为**无效实验**保留。下一步先取同一刷新卡停
    `manifestFiles=1061`、`manifestData=2208`、`payloadFiles=3269`，`--verify-only` 通过。
    相机两件在 `payload/lib`，VINTF 片段在 `payload/rootfs/vendor/etc/vintf/manifest/a10vm-camera.xml`。
 7. 删掉 `bridges/camera` 重编一次，两件产物字节与 sha256 与首次完全相同（上表两个值）。
+8. 第一版提交漏了编排，CI 红在 `prepare-a10.py`：`缺少相机件 bridges/camera/lib/camera.a10vm.so`。
+   补的是 `.github/workflows/build.yml`：新增 `Build camera bridge` 步骤（排在媒体组之后、生成运行数据之前）、
+   缓存路径加 `bridges/camera`、`Verify prepared manifest` 的计数改成 1061 / 2208 并断言三件掉位、
+   `hostCameraBridge` 与种子两条属性；`prepare-a10.py` 也改成开工前先检查相机件，缺了立刻失败。
 
 本机 APK 编不出来，卡的原因与本轮无关：工作树里 `VmService.kt:425` 调用了尚未定义的
 `forceTerminate(inst)`（在途的强制停止任务功能），`:app:compileDebugKotlin` 报
 `Unresolved reference 'forceTerminate'`。这一处没有代写。
 
-没有验证的部分：真机。这一轮只做到"产物在、清单在、链路读得通"，`cameraserver` 能否枚举出设备、
+没有验证的部分：CI 绿与真机。第 8 条之前的两条文档措辞曾写成"已落"，按 `_audit/00` §4.13 收回，
+这一节只算"已交付，未验证"；CI 跑绿之后才允许改口径。真机这一轮只做到"产物在、清单在、链路读得通"，`cameraserver` 能否枚举出设备、
 桌面是否出现相机图标、via 扫码页有没有画面，都要人装一次新 APK 并新建实例（旧实例的种子属性已经播过，
 不会跟着变）。
 

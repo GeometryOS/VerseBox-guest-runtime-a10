@@ -326,6 +326,16 @@ def copy_file(source, target):
     shutil.copyfile(source, target)
 
 
+def check_camera_inputs():
+    """相机件缺一件就早退，不要先搬完 1.4 GB 再报错。"""
+    for logical, (relative, _) in CAMERA_NATIVE.items():
+        if not os.path.isfile(os.path.join(MODULE, relative.replace("/", os.sep))):
+            raise PrepareError("缺少相机件 %s，先跑 sh bridges/build-camera-a10.sh" % relative)
+    for name, relative in CAMERA_DATA.items():
+        if not os.path.isfile(os.path.join(MODULE, relative.replace("/", os.sep))):
+            raise PrepareError("缺少相机 VINTF 片段 %s" % relative)
+
+
 def stage_camera(manifest, assets, jni):
     """把相机组落进暂存树，并把 hostCameraBridge 置真。
 
@@ -420,12 +430,14 @@ def prepare(args):
                            "reason": reason})
 
     if args.check:
+        check_camera_inputs()
         print("files=%d data=%d pinned=%d" % (len(file_plan), len(data_plan), len(pinned)))
         print("camera=%d replaced=%d" % (len(CAMERA_NATIVE) + len(CAMERA_DATA), len(replaced)))
         for item in pinned:
             print("  pinned %-12s %s（%s）" % (item["kind"], item["name"], item["reason"]))
         return 0
 
+    check_camera_inputs()
     if os.path.isdir(STAGING):
         shutil.rmtree(STAGING)
     assets = os.path.join(STAGING, "assets")

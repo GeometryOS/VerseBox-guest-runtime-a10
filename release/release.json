@@ -93,5 +93,60 @@
         "sha256": "cb36ca8c48715840567936ebc63f1cd1462a7383ff419496edca0ccfd9d9f98f"
       }
     ]
+  },
+  {
+    "version": "v1.0.3",
+    "title": "VerseBox A10 v1.0.3",
+    "romVersion": "1.0.3",
+    "romKey": "android10@1.0.3",
+    "minAppVersionCode": 105,
+    "packSeconds": 47.2,
+    "files": [
+      {
+        "name": "versebox-android10-1.0.3.zip",
+        "bytes": 647462500,
+        "sha256": "b6cdb2bc8e82da4d1e0ea46edf90ca733ff9a5cced8271951a388867fefdf7c1"
+      },
+      {
+        "name": "versebox-android10-1.0.3-min.zip",
+        "bytes": 715,
+        "sha256": "a1f66461c2ee135a786f18a3a8fc686c808a65ac6dfb7b415366615a5a59034a"
+      },
+      {
+        "name": "apk-resident-libs-android10-1.0.3.tar",
+        "bytes": 12984320,
+        "sha256": "3ed0fe033a27cfba9545458e7039680a874f33e020095eaac99786aabf915ac1"
+      }
+    ],
+    "commit": "2f5f40a7681790b5e5f7dd09cd8f3180a966bfb3",
+    "runUrl": "https://github.com/GeometryOS/VerseBox-guest-runtime-a10/actions/runs/46687100469",
+    "publishedAt": "2026-12-01T16:20:08.184Z",
+    "assets": [
+      {
+        "name": "a10-runtime-v1.0.3.tar.gz",
+        "bytes": 647127289,
+        "sha256": "3b81161735e064580969255e4f26624a4ebaadda56b5233bbb1d327251709fcf"
+      },
+      {
+        "name": "dist/android10@1.0.3/apk-resident-libs-android10-1.0.3.tar",
+        "bytes": 12984320,
+        "sha256": "3ed0fe033a27cfba9545458e7039680a874f33e020095eaac99786aabf915ac1"
+      },
+      {
+        "name": "dist/android10@1.0.3/pack-audit-intent.json",
+        "bytes": 660,
+        "sha256": "e76feda1b1989dae15d4d14a222b5a4a05ded2c7d7c45b3e4f5b5adc4583e6e6"
+      },
+      {
+        "name": "dist/android10@1.0.3/versebox-android10-1.0.3-min.zip",
+        "bytes": 715,
+        "sha256": "a1f66461c2ee135a786f18a3a8fc686c808a65ac6dfb7b415366615a5a59034a"
+      },
+      {
+        "name": "dist/android10@1.0.3/versebox-android10-1.0.3.zip",
+        "bytes": 647462500,
+        "sha256": "b6cdb2bc8e82da4d1e0ea46edf90ca733ff9a5cced8271951a388867fefdf7c1"
+      }
+    ]
   }
 ]

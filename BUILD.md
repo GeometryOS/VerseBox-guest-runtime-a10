@@ -185,7 +185,7 @@ sh scripts/build-a10.sh --skip-rom       # 不产 ROM 包，只出 prepared 与 
 | L4 | Binder 与 HwBinder 传输 | `bridges/build-binder-a10.sh`，源码在 `vendor/binder`，产物在 `bridges/{lib/registry,bin}` | 有（2026-11-19）：七个库加两个进程，符号面与 `prepared` 那份相同 |
 | L5 | 设备、日志、管理器策略 | `bridges/build-devices-a10.sh`，源码在 `vendor/native`，产物在 `bridges/devices/lib` | 有（2026-11-19）：五件，缺的导出符号为 0，两件的未定义集合与 `prepared` 完全相同 |
 | L6 | 图形兼容层 | `bridges/build-graphics-a10.sh`，源码在 `vendor/graphics`，产物在 `bridges/graphics/lib`；宿主端点在 app 侧 | 有（2026-11-19）：六个客体库，codec id 与宿主渲染器内嵌的那个一致，符号面与 `prepared` 那份相同 |
-| L7 | 可选桥：网络、音频、媒体、相机 | `bridges/build-media-a10.sh`，接口头由 `runtime/build-media-tools.sh` 在 WSL 里生成 | 有（2026-11-19）：网络与音频两件、媒体七件都已通，七件的未定义符号集合与 `prepared` 那份差集为 0；相机未落 |
+| L7 | 可选桥：网络、音频、媒体、相机 | `bridges/build-media-a10.sh` 出网络与音频两件、媒体七件；`bridges/build-camera-a10.sh` 出相机两件，接口头都由 `runtime/build-media-tools.sh` 在 WSL 里生成 | 有（2026-12-01）：网络、音频、媒体七件已通；相机两件落地，`camera.a10vm.so` 32,912 B、`camera-provider` 196,752 B |
 | L8 | prepared 与清单 | `scripts/prepare-a10.py` 只出"项目件"那一半；镜像那一半仍由 `scripts/extract-a10-inputs.py` 与参考 APK 提供 | 部分（2026-11-19）：`staged=31 missing=9 host=2`，逐件带来源标签 |
 | L9 | dex | `bridges/build-dex-a10.sh` 出客体侧 `libdexfile.so`（dex-cache 单元）；`framework-check.dex` 与 `runtime-check.dex` 仍随 prepared 从参考 APK 抽出 | 部分（2026-11-19）：`libdexfile` 已自产，两个 check dex 还要 S5 |
 | L10 | app 侧消费 | app 仓库的 `:guest-runtime` 与 `rom-embed.json` | 不在本仓库 |
@@ -196,10 +196,11 @@ S5 之后这条判据变成“只需要镜像、AOSP 10 源与 NDK”。
 
 ### 4.1 体量对照
 
-A15 提交 1,090 个文件，A10 今天 358 个，其中 61 个是 S3 从 `container-probe/runtime` 搬进来的，
+A15 提交 1,090 个文件，A10 今天 364 个，其中 61 个是 S3 从 `container-probe/runtime` 搬进来的，
 59 个是 S4 的 binder 组从 `container-probe/binder` 与 `guest-runtime/native` 搬进来的，
 128 个是 S4 的图形组从 `container-probe/graphics` 搬进来的（101 个原样复制品加 26 份 emugen 产物），
-另 18 个是属性、设备、媒体三组从 `guest-runtime/native` 搬进来的客体源。
+另 18 个是属性、设备、媒体三组从 `guest-runtime/native` 搬进来的客体源，
+5 个是相机组从 `guest-runtime/native` 搬进来的 HAL1 与 provider 源。
 S5 另加了 `scripts/prepare-a10.py`。
 差的东西不是几个脚本，是另外两个单元的源码与三个域的桥。这张表按目录数，口径是不含 `.gitignore` 忽略的
 产物目录与 `rootfs-index.json`，含仓库根那份未登记的 `guest-runtime-a10.zip`。
@@ -208,8 +209,8 @@ S5 另加了 `scripts/prepare-a10.py`。
 | 目录 | A15 提交 | A10 今天 | 由哪一段长出来 |
 | --- | --- | --- | --- |
 | `third_party/` | 500 | 0 | 不照搬：图形上游改走 `runtime/upstream` 的四个仓库（goldfish、qemu、`frameworks/native`、`hardware/libhardware`），归档清单在 `vendor/graphics/archives.txt` |
-| `vendor/` | 314 | 301（`properties` 22、`runtime` 73：`dynamic` 25、`filesystem` 24、`companion` 24、`binder` 58、`native` 19、`graphics` 128、`media` 1） | S3 落了四个运行时单元，S4 落了 binder、图形、属性、设备、媒体五组；`dex-cache` 判定的范围已改成"不进 libart，进 libdexfile"，见 STATUS §3 |
-| `bridges/` | 200 | 7（`compile.sh` 加 binder、图形、属性、设备、媒体、dex 六条 `build-*-a10.sh`，产物目录不入库） | S4 只剩 `image/a10vm-init` |
+| `vendor/` | 314 | 306（`properties` 22、`runtime` 73：`dynamic` 25、`filesystem` 24、`companion` 24、`binder` 58、`native` 24、`graphics` 128、`media` 1） | S3 落了四个运行时单元，S4 落了 binder、图形、属性、设备、媒体五组；`dex-cache` 判定的范围已改成"不进 libart，进 libdexfile"，见 STATUS §3 |
+| `bridges/` | 200 | 8（`compile.sh` 加 binder、图形、属性、设备、媒体、dex、相机七条 `build-*-a10.sh`，产物目录不入库） | S4 只剩 `image/a10vm-init` |
 | `runtime/` | 14，另有上游 10,095 个文件靠脚本重取、不入库 | 30 | S3 的入口、清单与单元脚本已落位，S4 补了 `toolchain.sh`；上游 2,033 个受校验文件靠 `fetch-a10-sources.py` 重取 |
 | `scripts/` | 13 | 5 | S1、S2 各落一批，S5 落了 `prepare-a10.py` 的第一段 |
 | `bootstrap/` | 9 | 0 | S5，dex 的 Java 源 |
@@ -295,18 +296,43 @@ runtime/build/lib 四件 + 镜像的 libc++、libnativewindow、libhardware、li
 第二、三步在哪个平台都行。七件的判据：对 `prepared` 同名副本缺的导出为 0，
 未定义符号集合差集为 0，NEEDED 全部落在镜像与本仓库运行时。
 
-### 4.7 项目件落位
+### 4.7 相机组
+
+    sh runtime/build-media-tools.sh      相机包的 HIDL 头，与媒体共用这一步
+    sh bridges/build-camera-a10.sh       出 HAL1 模块与 provider@2.4
+
+镜像里没有相机 HAL（`vendor/lib64/hw` 下没有任何 `camera.*.so`），也没有 provider 服务，
+`cameraserver` 起来也枚举不到设备。所以客体侧的相机只能由本仓库出两件：
+
+| 产物 | 落位 | 作用 |
+| --- | --- | --- |
+| `camera.a10vm.so` | `/vendor/lib64/hw/` | HAL1 模块，命令与帧都走宿主相机桥的 socket |
+| `camera-provider` | `/vendor/bin/hw/a10vm-camera-provider` | provider@2.4 的 `legacy/0`，把 HAL1 包成 `device@1.0/legacy/N` |
+
+`cameraserver` 用镜像自带那一份，`prepare-a10.py` 只按 logical 名登记，不重编。provider 只走 HAL1，
+`getCameraDeviceInterface_V3_x` 直接回 `METHOD_NOT_SUPPORTED`，不碰 HAL3。
+
+种子属性里 `config.disable_cameraservice` 必须是 `false`、`ro.hardware.camera` 必须是 `a10vm`，
+否则 SystemServer 直接跳过 CameraService，前面两件都白搭。这两条写在 `vendor/runtime-data/guest.prop`，
+由 `generate-a10-guest-prop.py` 合进种子；`prepare-a10.py` 把这份生成物记成 replaced 并留前后哈希。
+
+判据三条：两件的 NEEDED 全部落在运行时闭包与镜像已有的库里；删掉 `bridges/camera` 重跑产物同哈希；
+真机上 `cameraserver` 枚举出设备、桌面出现相机图标。第三条由人点一次启动，Agent 只读日志。
+
+### 4.8 项目件落位
 
     sh bridges/build-media-a10.sh        netd 客户端与音频 HAL，产物在 bridges/media/lib
     python scripts/prepare-a10.py        项目件按身份落进 prepared.staging
 
 媒体脚本今天只出两件：`libnetd_client.so` 与 `audio.primary.a10vm.so`。其余七件要 AOSP 10 的
-`hidl-gen` 与 `aidl` 生成接口头，而这两支生成器要宿主的 `bison` 与 `flex`，本机没有；
-这一支只能在 ubuntu 的 CI 或有这两个工具的 Linux 上跑。
+`hidl-gen` 与 `aidl` 生成接口头，而这两支生成器要宿主的 `bison` 与 `flex`，Windows 上没有；
+这一步要在 WSL 或 CI 的 ubuntu 上跑，产物是纯文本头，后面的编译在哪台机器都行。
 
 `prepare-a10.py` 是 S5 的第一段：读 `prepared/assets/guest-runtime-inputs.json` 拿身份，
 按脚本里那张 `logical → 本仓库路径` 的表找字节，把项目件落进 `prepared.staging/jniLibs/arm64-v8a`，
 再写 `prepared.staging/project-manifest.json`。它**不改 `prepared`**，只产出一个带来源标签的暂存树。
+相机组的三件与 VINTF 片段由同一脚本的 `stage_camera` 追加，并把清单里的 `hostCameraBridge` 置真，
+缺产物直接失败，不回退成"没有相机也能开机"。
 镜像那一半（1,016 件改名搬运、2,209 条 data、574 条符号链接、78 个系统 APK、172 条属性）还没有规则。
 
 ## 5. 失败先看哪里

@@ -358,3 +358,54 @@ ROM 1.0.1 当前作为**无效实验**保留。下一步先取同一刷新卡停
 - 新增 `.github/workflows/rom-version-gate.yml`：跑 `rom.test_version_gate` 与 `rom.test_apk_artifacts`，并校验 `rom.properties.yaml` 与 `dist/*/pack-audit-intent.json`。
 - 本地已跑：11 个单测通过（清单结构、maxcv 选择、固定版本下限、清单篡改拒绝）。
 - 尚未做：GitHub Actions 实跑、按新目录重建产物、真机验证。
+
+## 11. 2026-12-01 · 相机链路补进 A10（未在真机验证）
+
+结论先说：A10 的相机不是驱动坏了，是客体侧这条链路从来没进本仓库。
+
+| 缺的东西 | 判据 |
+| --- | --- |
+| 镜像里没有相机 HAL | `rootfs/vendor/lib64/hw` 下没有任何 `camera.*.so`，也没有 provider 服务二进制 |
+| 镜像里没有 provider 服务 | `rootfs/vendor/bin/hw` 只有 audio、bluetooth、cas、configstore、drm、gatekeeper、gnss、graphics、health、keymaster、media.omx、sensors、wifi 与 rild |
+| 属性把 CameraService 关掉了 | `vendor/runtime-data/guest.prop` 里 `config.disable_cameraservice=true`，SystemServer 直接跳过 CameraService |
+| provider 的 HIDL 接口源不在树上 | `runtime/upstream/hardware/interfaces` 只有 cas、drm、graphics、media；`ICameraProvider.h` 全树为空 |
+
+宿主侧一直是通的：`NativeGraphicsSession` 无条件 `camera.start()`，`HostCameraBridge` 会写
+`host-camera-capabilities.json` 并起 `camera` socket。相机不可用与宿主权限无关。
+
+这一轮做的事，按落地顺序：
+
+1. `vendor/media/archives.txt` 加一行 `hardware/interfaces 2083ef15… camera`，取回 provider@2.4、
+   device@1.0、common@1.0 与 metadata 的 .hal 定义；`python runtime/fetch-a10-sources.py` 复跑通过
+   （`entries=62 fetched=1 verified=2033 missing=0 mismatched=0`）。
+2. `runtime/build-media-tools.sh` 的 hidl-gen 包列表加 11 个相机包，相机与媒体继续共用同一支生成器。
+   本机用 WSL 里的 `_a10-tools/host-tools/hidl-gen` 生成这批头，8 个 `template<> constexpr std::array`
+   按媒体组同一条 sed 加上 `inline`。
+3. 新增 `bridges/build-camera-a10.sh` 与 `vendor/native` 的五份相机源（`HostCameraHal.h/.cpp`、
+   `HostCameraFrames.cpp`、`HostCameraProvider.cpp`、`host-camera.xml`），产物两件：
+
+   | 产物 | 字节 | sha256 |
+   | --- | --- | --- |
+   | `bridges/camera/lib/camera.a10vm.so` | 32,912 | `cf44e689dcec5f13ecb65cda9a4e243fc469e24ffb7b637b48cfffb1f209b18f` |
+   | `bridges/camera/bin/camera-provider` | 196,752 | `cbf08da7ffb571281c2c7835a5b3390fa5c7d9254b2332dcb133934973b9237c` |
+
+4. `vendor/runtime-data/guest.prop` 把 `config.disable_cameraservice` 改成 `false`，并加
+   `ro.hardware.camera=a10vm`；`generate-a10-guest-prop.py` 重出种子，6,104 B、173 条属性。
+5. `scripts/prepare-a10.py` 加 `stage_camera`：HAL、provider、镜像那份 cameraserver 三件按 logical
+   名登记（`camera.a10vm.so` 落 `/vendor/lib64/hw/`，provider 落 `/vendor/bin/hw/a10vm-camera-provider`），
+   VINTF 片段 `a10vm-camera.xml` 进 data，清单 `hostCameraBridge` 置真；种子属性记 replaced 并留前后哈希。
+   `--apply` 后 `files=1061 data=2208 pinned=11`。
+6. `sh scripts/build-a10.sh --skip-extract` 出新包：`dist/android10@1.0.1/versebox-android10-1.0.1.zip`
+   666,791,764 B、sha256 `19b930535936caa4e15138f2238f293645b47abc6e2e153a1cd59208b58227b6`，
+   `manifestFiles=1061`、`manifestData=2208`、`payloadFiles=3269`，`--verify-only` 通过。
+   相机两件在 `payload/lib`，VINTF 片段在 `payload/rootfs/vendor/etc/vintf/manifest/a10vm-camera.xml`。
+7. 删掉 `bridges/camera` 重编一次，两件产物字节与 sha256 与首次完全相同（上表两个值）。
+
+本机 APK 编不出来，卡的原因与本轮无关：工作树里 `VmService.kt:425` 调用了尚未定义的
+`forceTerminate(inst)`（在途的强制停止任务功能），`:app:compileDebugKotlin` 报
+`Unresolved reference 'forceTerminate'`。这一处没有代写。
+
+没有验证的部分：真机。这一轮只做到"产物在、清单在、链路读得通"，`cameraserver` 能否枚举出设备、
+桌面是否出现相机图标、via 扫码页有没有画面，都要人装一次新 APK 并新建实例（旧实例的种子属性已经播过，
+不会跟着变）。
+

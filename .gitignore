@@ -27,6 +27,7 @@ bridges/lib/
 bridges/bin/
 bridges/obj/
 bridges/media/
+bridges/camera/
 bridges/graphics/lib/
 bridges/graphics/obj/
 **/__pycache__/

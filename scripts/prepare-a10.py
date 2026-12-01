@@ -116,6 +116,19 @@ PINNED_DATA_REASON = {
     "guest-runtime/system-image-paths.json": "旧流水线生成，生成器尚未迁入",
     "guest-runtime/guest.prop": "旧流水线生成，生成器尚未迁入",
 }
+# 相机组：HAL1 模块与 provider 是本仓库产物，cameraserver 用镜像里那一份。
+# 落位与旧域的相机桥一致：hw_get_module 按裸名 dlopen，模块必须出现在 /vendor/lib64/hw。
+CAMERA_NATIVE = {
+    "camera.a10vm.so": ("bridges/camera/lib/camera.a10vm.so", "/vendor/lib64/hw/camera.a10vm.so"),
+    "camera-provider": ("bridges/camera/bin/camera-provider", "/vendor/bin/hw/a10vm-camera-provider"),
+    "cameraserver": ("rootfs/system/bin/cameraserver", "/system/bin/cameraserver"),
+}
+CAMERA_DATA = {
+    "guest-runtime/rootfs/vendor/etc/vintf/manifest/a10vm-camera.xml": "vendor/native/host-camera.xml",
+}
+# 种子属性由本仓库生成器接管：相机开关必须写在里面，所以这一条不再要求与身份表逐字节相同，
+# 差异会连同前后哈希记进 prepare-report.json 的 replaced。
+GENERATED_REPLACED = {"guest-runtime/guest.prop"}
 CASE_PREFIX = "guest-runtime/rom-encoded/"
 GENERATED_DATA = {
     "guest-runtime/framework-check.dex": "prebuilt/framework-check.dex",
@@ -260,7 +273,7 @@ def reference_index():
 
 
 def data_source(entry, entries, ref_index):
-    """返回 (源路径, source, pinned, sourcePath, reason)。"""
+    """返回 (源路径, source, pinned, sourcePath, reason, replaced)。"""
     name = entry["name"]
     relative = None
     install = entry.get("installPath") or ""
@@ -271,12 +284,12 @@ def data_source(entry, entries, ref_index):
     if relative is not None:
         path, resolved = resolve_rootfs(relative, entry, entries)
         if path is not None:
-            return path, "redroid10", False, "/" + resolved, None
+            return path, "redroid10", False, "/" + resolved, None, False
 
     if name in ("guest-runtime/runtime-check.dex", "guest-runtime/framework-check.dex"):
         dex = os.path.join(DEX, os.path.basename(name))
         if matches(dex, entry):
-            return dex, "project-a10", False, "prepared.dex/" + os.path.basename(name), None
+            return dex, "project-a10", False, "prepared.dex/" + os.path.basename(name), None, False
         reason = "dex 尚未自产，暂用参考件"
     elif name in PINNED_DATA_REASON:
         reason = PINNED_DATA_REASON[name]
@@ -288,18 +301,22 @@ def data_source(entry, entries, ref_index):
     generated_relative = GENERATED_DATA.get(name)
     if generated_relative:
         generated = os.path.join(MODULE, generated_relative.replace("/", os.sep))
+        if name in GENERATED_REPLACED:
+            if not os.path.isfile(generated):
+                raise PrepareError("生成器还没产出 %s（%s）" % (name, generated_relative))
+            return generated, "project-a10-generated", False, generated_relative, reason, True
         if matches(generated, entry):
-            return generated, "project-a10-generated", False, generated_relative, reason
+            return generated, "project-a10-generated", False, generated_relative, reason, False
 
     path = os.path.join(REFERENCE, "assets", name.replace("/", os.sep))
     if matches(path, entry):
-        return path, "redroid10" if name.startswith("guest-runtime/rootfs/") else "project-a10", True, "prepared-reference/" + name, reason
+        return path, "redroid10" if name.startswith("guest-runtime/rootfs/") else "project-a10", True, "prepared-reference/" + name, reason, False
     candidates = ref_index.get(entry["sha256"], [])
     if candidates:
         relative = sorted(candidates, key=lambda value: (value.count("/"), value))[0]
         return (os.path.join(REFERENCE, "assets", relative.replace("/", os.sep)),
                 "redroid10" if relative.startswith("rootfs/") else "project-a10",
-                True, "prepared-reference/" + relative, reason)
+                True, "prepared-reference/" + relative, reason, False)
     raise PrepareError("找不到数据件 %s（%d B，sha256=%s）"
                        % (name, entry["bytes"], entry["sha256"]))
 
@@ -307,6 +324,41 @@ def data_source(entry, entries, ref_index):
 def copy_file(source, target):
     os.makedirs(os.path.dirname(target), exist_ok=True)
     shutil.copyfile(source, target)
+
+
+def stage_camera(manifest, assets, jni):
+    """把相机组落进暂存树，并把 hostCameraBridge 置真。
+
+    客体里相机不是一个可选装饰：provider 或 HAL 少一件，cameraserver 就枚举不到设备，
+    桌面连 Camera2 的图标都不会出现，扫码页也没有画面。所以缺产物直接失败，
+    不回退成"没有相机也能开机"。
+    """
+    files = manifest["files"]
+    data = manifest["data"]
+    added = []
+    for logical, (relative, guest) in CAMERA_NATIVE.items():
+        source = os.path.join(MODULE, relative.replace("/", os.sep))
+        if not os.path.isfile(source):
+            raise PrepareError("缺少相机件 %s，先跑 sh bridges/build-camera-a10.sh" % relative)
+        name = "liba10vm-camera-" + hashlib.sha256(logical.encode("utf-8")).hexdigest()[:20] + ".so"
+        target = os.path.join(jni, name)
+        copy_file(source, target)
+        item = {"logical": logical, "name": name, "guestPath": guest,
+                "bytes": os.path.getsize(target), "sha256": digest(target)}
+        if logical.endswith(".so"):
+            item["libraryName"] = logical
+        files.append(item)
+        added.append(logical)
+    for name, relative in CAMERA_DATA.items():
+        source = os.path.join(MODULE, relative.replace("/", os.sep))
+        if not os.path.isfile(source):
+            raise PrepareError("缺少相机 VINTF 片段 %s" % relative)
+        target = os.path.join(assets, name.replace("/", os.sep))
+        copy_file(source, target)
+        data.append({"name": name, "bytes": os.path.getsize(target), "sha256": digest(target), "mode": 0o644})
+        added.append(name)
+    manifest["hostCameraBridge"] = True
+    return added
 
 
 def prepare(args):
@@ -341,12 +393,20 @@ def prepare(args):
                   if len({member["name"] for member in group}) > 1 for item in group}
 
     data_plan = []
+    replaced = []
     for entry in data:
-        source, label, is_pinned, source_path, reason = data_source(entry, rootfs_entries, ref_index)
+        source, label, is_pinned, source_path, reason, is_replaced = data_source(
+            entry, rootfs_entries, ref_index)
         new = dict(entry)
         new["source"] = label
         new["sourcePath"] = source_path
         new["pinned"] = is_pinned
+        if is_replaced:
+            # 生成器接管这份文件之后，身份表里那条哈希只是历史值，差异必须留痕。
+            new["bytes"] = os.path.getsize(source)
+            new["sha256"] = digest(source)
+            replaced.append({"name": entry["name"], "reason": reason,
+                             "identity": entry["sha256"], "generated": new["sha256"]})
         # 大小写冲突件统一转义成 rom-encoded/<sha256(原名)>.asset，并用 installPath 记录原名；
         # 这与旧流水线的命名逐字相同，运行时按 installPath 还原。
         if entry["name"] in case_names:
@@ -361,6 +421,7 @@ def prepare(args):
 
     if args.check:
         print("files=%d data=%d pinned=%d" % (len(file_plan), len(data_plan), len(pinned)))
+        print("camera=%d replaced=%d" % (len(CAMERA_NATIVE) + len(CAMERA_DATA), len(replaced)))
         for item in pinned:
             print("  pinned %-12s %s（%s）" % (item["kind"], item["name"], item["reason"]))
         return 0
@@ -387,6 +448,7 @@ def prepare(args):
     manifest["runtimeRoot"] = "/apex/com.android.runtime"
     manifest["assetPrefix"] = "guest-runtime/"
     manifest["generatedBy"] = "scripts/prepare-a10.py"
+    camera = stage_camera(manifest, assets, jni)
     write_json(os.path.join(assets, "guest-runtime-inputs.json"), manifest)
 
     check_staged(manifest, assets, jni)
@@ -399,6 +461,8 @@ def prepare(args):
         "data": len(staged_data),
         "pinned": pinned,
         "changedFromReference": sorted(changed),
+        "replaced": replaced,
+        "camera": camera,
         "guestSdk": manifest.get("guestSdk"),
     }
     write_json(REPORT, report)

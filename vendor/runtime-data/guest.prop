@@ -23,12 +23,14 @@ pm.dexopt.shared=verify
 ro.dalvik.vm.native.bridge=0
 ro.debuggable=0
 ro.hardware=a10vm
+ro.hardware.camera=a10vm
 ro.hardware.egl=emulation
 ro.hardware.gralloc=ranchu
 ro.hardware.hwcomposer=ranchu
 ro.kernel.qemu.gles=1
 ro.sf.lcd_density=480
-config.disable_cameraservice=true
+# 相机走本仓库的 HAL1 与 provider，SystemServer 不能跳过 CameraService。
+config.disable_cameraservice=false
 ro.vndk.version=29
 ro.product.first_api_level=29
 ro.crypto.state=unencrypted

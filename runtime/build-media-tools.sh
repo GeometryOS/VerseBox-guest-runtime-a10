@@ -9,7 +9,7 @@
 #
 # 产物：
 #   runtime/build/media/tools/hidl-gen
-#   runtime/build/media/generated/include/**      28 个 HIDL 包的 C++ 头加 AIDL 头
+#   runtime/build/media/generated/include/**      39 个 HIDL 包的 C++ 头加 AIDL 头
 #
 # 试过但不采用的路：在 Windows 的 MSYS2 上编 hidl-gen。MSYS2 能给 bison 3.8.2、flex 2.6.4、
 # g++ 16.2.0，但 AOSP 10 的 libbase 只认 __linux__、__APPLE__、_WIN32 三条分支，
@@ -100,7 +100,13 @@ for package in android.hidl.base@1.0 android.hidl.manager@1.0 android.hidl.manag
     android.hardware.media.omx@1.0 android.hardware.media.c2@1.0 \
     android.hardware.media.bufferpool@1.0 android.hardware.media.bufferpool@2.0 \
     android.hardware.cas@1.0 android.hardware.cas.native@1.0 \
-    android.hardware.drm@1.0 android.hardware.drm@1.1 android.hardware.drm@1.2; do
+    android.hardware.drm@1.0 android.hardware.drm@1.1 android.hardware.drm@1.2 \
+    android.hardware.camera.common@1.0 android.hardware.camera.device@1.0 \
+    android.hardware.camera.device@3.2 android.hardware.camera.device@3.3 \
+    android.hardware.camera.device@3.4 android.hardware.camera.device@3.5 \
+    android.hardware.camera.metadata@3.2 android.hardware.camera.metadata@3.3 \
+    android.hardware.camera.metadata@3.4 \
+    android.hardware.camera.provider@2.4 android.hardware.camera.provider@2.5; do
     "$OUT/hidl-gen" -Lc++-headers -o "$GEN" -randroid.hardware:"$HW" -randroid.hidl:"$LIBHIDL" \
         "$package"
 done

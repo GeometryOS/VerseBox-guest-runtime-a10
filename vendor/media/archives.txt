@@ -3,6 +3,7 @@
 # 其余是媒体七件要的源码与接口定义：frameworks/av 是媒体服务本体，
 # hardware/interfaces 提供 hidl-gen 要读的 .hal 定义，system/tools/hidl 与 system/libhidl
 # 是宿主生成器 hidl-gen 自己及其依赖，libfmq/icu/boringssl/selinux 是编译时的头。
+# camera 子树给相机组的 hidl-gen 读 provider@2.4、device@1.0 与 common@1.0 的 .hal 定义。
 system/media fdc88efc259a7f702c93ecf5afbf0d2453fc0ac1 audio/include
 system/netd e27bf9edf55a77172ab26b2b494cbdf19b545268 include
 system/media fdc88efc259a7f702c93ecf5afbf0d2453fc0ac1 camera/include
@@ -14,6 +15,7 @@ hardware/interfaces 2083ef1548be73bb8f002a98de8e1105fae85831 media
 hardware/interfaces 2083ef1548be73bb8f002a98de8e1105fae85831 cas
 hardware/interfaces 2083ef1548be73bb8f002a98de8e1105fae85831 drm
 hardware/interfaces 2083ef1548be73bb8f002a98de8e1105fae85831 graphics
+hardware/interfaces 2083ef1548be73bb8f002a98de8e1105fae85831 camera
 frameworks/native 013eb744f289c70e6d3fe180500d9a414ac55539 include
 frameworks/native 013eb744f289c70e6d3fe180500d9a414ac55539 libs/gui/include
 frameworks/native 013eb744f289c70e6d3fe180500d9a414ac55539 aidl/gui

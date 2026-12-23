@@ -88,6 +88,7 @@ PROJECT = {
     "media": "bridges/media/bin/media",
     "media-drm": "bridges/media/bin/media-drm",
     "media-omx": "bridges/media/bin/media-omx",
+    "libvpx.so": "bridges/media/lib/libvpx.so",
     "image/a10vm-init": "prebuilt/arm64/a10vm-init",
     "desktop-gpu-host": "prebuilt/arm64/desktop-gpu-host",
     "host-devices": "prebuilt/arm64/host-devices",

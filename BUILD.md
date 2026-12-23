@@ -296,6 +296,16 @@ runtime/build/lib 四件 + 镜像的 libc++、libnativewindow、libhardware、li
 第二、三步在哪个平台都行。七件的判据：对 `prepared` 同名副本缺的导出为 0，
 未定义符号集合差集为 0，NEEDED 全部落在镜像与本仓库运行时。
 
+#### VP8 时间戳与媒体组验收
+
+`runtime/fetch-a10-sources.py` 按 `vendor/media/archives.txt` 获取 Android 10 的 libvpx。媒体构建读取上游 Android.bp 的 ARM64 源清单，核对 VP8 接口、速率控制和编码器接口三份源码的摘要，在 `bridges/media/obj` 生成派生文件。上游源码保持原样。整数与数组边界检查保留，链接后与镜像 APEX 的动态导出符号逐项对照。派生文件在源码树外编译，因此 `bridges/build-media-a10.sh` 需要把上游的 `libvpx/vp8/encoder` 加入头文件搜索路径。
+
+Android 10 的 VBR 配置按本地文件播放处理缓冲。`rescale()` 用 `int` 保存换算后的位数，10 Mbps 下 `240000 ms` 的最大缓冲换算会超过 `INT_MAX`，得到负值，`bits_off_target` 和 `buffer_level` 随之变成负值。静态画面造成长帧间隔后，`vp8_new_framerate()` 会算出很低的帧率，每帧目标位数随之放大，速率控制中按目标位数做的百分比调整与乘积会在 `int` 内溢出，UBSan 使媒体服务退出。派生文件按上游后续修正把缓冲换算、每帧带宽、帧率、时间戳差值和这些乘积改为 64 位计算，并把结果限制在 `INT_MAX` 内。
+
+在 Linux 上运行 `python3 vendor/media/prepare-vpx.py --test`。测试用同一份接口实现和上游 generic 源码编解码连续帧，核对像素、PTS 和时长。微秒时间戳跨过 922337203685 时，原实现会在转换为 10 MHz 计数前溢出。测试也覆盖输出换算和不可表示的值。持续编码测试使用 920×2044、10 Mbps、20 fps、170 帧并逐帧解码；编码 165 帧后插入 1.5 秒的帧间隔，模拟静态画面后的首帧。修改前的速率控制在间隔后的那一帧会对 `this_frame_target * percent_low` 报告有符号乘法溢出。测试编译同时启用有符号整数、无符号整数和数组边界检查。
+
+按顺序执行 `sh bridges/build-media-a10.sh` 和 `sh scripts/build-a10.sh --from-sources`。清单中的 ARM64 `libvpx.so` 应来自 `bridges/media/lib/libvpx.so`。核对真实实例的库摘要并观察投屏首帧、连续帧和输入。只切换 ADB 监听不会重启媒体服务。
+
 ### 4.7 相机组
 
     sh runtime/build-media-tools.sh      相机包的 HIDL 头，与媒体共用这一步

@@ -25,3 +25,4 @@ system/libfmq 922a25e2de65dd263810936d86a867574b1d8af8 include
 external/icu 66a591103d2e8c62714a2139201f6d29c2dc255b libandroidicu/include
 external/boringssl 7cb5584227c12b41ba11407b98bf896cdbd3d833 src/include
 external/selinux c4d3d93c335fbcd34b589b008ee27e5a2a590a43 libselinux/include
+external/libvpx f2a7203e9db7d437eb7f0d53fa078959ff5e9188 .

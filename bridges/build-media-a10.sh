@@ -202,6 +202,37 @@ media_build media-drm program "$AV/services/mediadrm/"*.cpp
 media_build drm program "$AV/drm/drmserver/"*.cpp "$AV/drm/common/"*.cpp
 media_build media-omx program "$AV/services/mediacodec/main_codecservice.cpp"
 
+# Keep the image ABI and Android.bp's ARM64 source list and overflow checks.
+(
+    set -e
+    cd "$MODULE"
+    python3 vendor/media/prepare-vpx.py
+    vp=runtime/upstream/external/libvpx
+    ubsan=$(clang -print-resource-dir)/lib/linux/libclang_rt.ubsan_minimal-aarch64-android.a
+    test -f "$ubsan"
+    n=0
+    objects=
+    while IFS= read -r src; do
+        n=$((n + 1))
+        obj="bridges/media/obj/vpx-$n.o"
+        compile "$src" "$obj" -O3 -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
+            -I"$vp/config/arm64" -I"$vp/libvpx" -I"$vp/libvpx/vp8/encoder" -Ivendor/media \
+            -fsanitize=signed-integer-overflow,unsigned-integer-overflow,bounds \
+            -fsanitize-minimal-runtime -fno-sanitize-recover=all \
+            -fsanitize-ignorelist="$vp/libvpx_blacklist.txt"
+        objects="$objects $obj"
+    done < "$GOBJ/vpx-sources.txt"
+    link_guest libvpx.so $objects "$ubsan" --version-script="$vp/exports.lds"
+    for side in image built; do
+        case "$side" in
+            image) library="$MODULE/rootfs/system/apex/com.android.media.swcodec/lib64/libvpx.so" ;;
+            built) library="$GOUT/lib/libvpx.so" ;;
+        esac
+        llvm-nm -D --defined-only -j "$library" > "$GOBJ/vpx-$side.exports"
+    done
+    diff -u "$GOBJ/vpx-image.exports" "$GOBJ/vpx-built.exports"
+)
+
 allowed='libc++.so libm.so libunwind.so libc.so libdl.so'
 for f in "$GOUT"/lib/*.so "$GOUT"/bin/media "$GOUT"/bin/media-drm "$GOUT"/bin/drm "$GOUT"/bin/media-omx; do
     [ -f "$f" ] || continue

@@ -144,12 +144,14 @@ jobs:
       - name: Build media and dex bridges
         run: |
           set -e
+          python3 vendor/media/prepare-vpx.py --test
           export PATH="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin:${PATH}"
           python3 runtime/fetch-dex-sources.py
           sh bridges/build-media-a10.sh
           sh bridges/build-dex-a10.sh
           test -f bridges/dex/lib/libdexfile.so
           test -f bridges/media/lib/libnetd_client.so
+          test -f bridges/media/lib/libvpx.so
 
       - name: Build camera bridge
         run: |

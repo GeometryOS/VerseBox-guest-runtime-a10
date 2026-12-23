@@ -1,6 +1,41 @@
 # Android 10 运行时仓库 · 真实进度
 
-最后更新：2026-11-21
+## 2026-12-23 Android Studio 投屏
+
+Android 10 实例的网络 ADB 授权及代理启动正常。宿主切到进程内输入面后，原有 0×0 配置失败与 1×1 帧输入消失。随后 `framework-media-codec.log` 在首帧报告 `ubsan: mul-overflow`。原 VP8 接口先乘一千万，长时间运行设备的微秒时间戳可令中间结果溢出。
+
+按 [媒体组构建与验收](BUILD.md#vp8-时间戳与媒体组验收)修正 ARM64 库。Linux 真实编解码测试、原库 40 项动态导出对照及打包器 11 项测试通过。`sh scripts/build-a10.sh --from-sources` 与内置自校验通过。原 1061 项中仅 libvpx.so 更新，2209 项数据中相机权限 XML 仅换行变化。旧包备份在宿主 `_bin/a15/scratch/backup-20261223-adb-q/original/`。
+
+| 产物 | 时间 | 字节 | SHA-256 |
+| --- | --- | ---: | --- |
+| `bridges/media/lib/libvpx.so` | 18:26:14 | 2205904 | `f3d520ca815876cb9bad11af48fcbbb1ff52d8bf1186c46534d27e2b7c4abbf3` |
+| `dist/android10@1.0.3/versebox-android10-1.0.3.zip` | 18:28:53 | 666998516 | `cbaf2cb70d3201162635def957f5e1bf1765e58b314bc2afa51d6715af333235` |
+| `dist/android10@1.0.3/apk-resident-libs-android10-1.0.3.tar` | 18:28:53 | 12974080 | `66c861e207fa6680295320ba9b73a9f67fee9b24a0cb2d4597de7d3f8100b082` |
+
+实机复核确认实例加载了上表中的库，`ro.build.version.sdk=29`。连续编码 164 帧后再次出现 `ubsan: mul-overflow`，媒体服务退出；失败前日志已有连续四帧 182 字节。根据该版本构建库的反汇编，实机地址落在 `vp8_pick_frame_size` 的检查块。本地以 920×2044、10 Mbps、20 fps 在编码 165 帧后插入 1.5 秒间隔，复现了 `ratectrl.c` 中 `this_frame_target * percent_low` 的有符号溢出；宿主测试在未应用本轮速率控制修正的对象上报告 `26487153 * 100`，在派生对象上退出码为 0。
+
+### 速率控制修正
+
+Android 10 的 VBR 路径按本地文件播放处理缓冲。`rescale` 用 `int` 保存换算后的位数，`240000 ms` 缓冲在 10 Mbps 下超过 `INT_MAX`，最大缓冲为负值，`bits_off_target` 和 `buffer_level` 被写成负值。长帧间隔时，`vp8_new_framerate` 得到很低的输出帧率，`vp8_pick_frame_size` 中的每帧目标位数放大，速率控制中的百分比调整和乘积溢出。派生文件按上游后续修正使用 64 位中间值和 `INT_MAX` 钳制；`vendor/media/prepare-vpx.py` 现在核对 `vp8_cx_iface.c`、`ratectrl.c` 和 `onyx_if.c` 三份源码摘要并生成派生文件，同时覆盖时间戳、帧率、每帧带宽、缓冲换算和滚动平均的整数运算。
+
+`python3 vendor/media/prepare-vpx.py --test` 新增持续编码用例：920×2044、10 Mbps、20 fps、170 帧，编码 165 帧后插入 1.5 秒间隔，逐帧解码并核对 PTS 和时长；编译启用有符号整数、无符号整数和数组边界检查。宿主测试日志在宿主 `_bin/a10/logs/20261223-vp8-rate-control/host-test-prefix.txt` 和同目录的 `host-test-patched.txt`。
+
+| 产物 | 时间 | 字节 | SHA-256 |
+| --- | --- | ---: | --- |
+| `bridges/media/lib/libvpx.so` | 20:21:42 | 2206128 | `818ae3d1256afc378bd29df1f2d74472738867544828554caf1200af6aaf6f16` |
+| `dist/android10@1.0.3/versebox-android10-1.0.3.zip` | 20:25:05 | 666998834 | `7fa72fb99b253858de2532f494795f611d42fc30c2a460b5ee956612b73f8e59` |
+| `dist/android10@1.0.3/apk-resident-libs-android10-1.0.3.tar` | 20:25:05 | 12974080 | `66c861e207fa6680295320ba9b73a9f67fee9b24a0cb2d4597de7d3f8100b082` |
+| 宿主 `app/build/outputs/apk/debug/app-debug.apk` | 20:30:00 | 2672732725 | `491f8497325a2f3fdccf23dd16c63fc3c3fec128d1833ff982ce799e69acbd22` |
+
+当前状态：宿主测试、ROM 打包、APK 构建和 `verify-app-apk.py` 通过。APK 包含的 Android 10 ROM 摘要为 `7fa72fb9…`。20:33:12 仅向有线 Redmi 8ac2ffd3 覆盖安装，返回 Success，versionCode 105；安装停止了此前运行的 Android 10 实例。
+
+### 实机连续投屏验证（20:41）
+
+20:36:14 实例 1795263227513 报告 RUNNING，20:36 用户连接 Studio。实例内 `liba10vm-guest-libvpx.so` 的 SHA-256 为 `818ae3d1…`，`media.swcodec` 进程 15802 自 20:36:11 起未重启，`/proc/15802/maps` 显示该库已映射。到 20:43:32，`framework-media-codec.log` 已有 2298 个 `bytes generated`，`ubsan` 与 `died` 均为 0；随后日志出现 `C2Store: in ~ComponentModule` 与 `C2Store: unloading dll`，进程 15802 仍存活，实例仍为 RUNNING。原故障在 164 帧后退出，这次会话越过该点并结束。Studio 在 20:36:25、20:37:11、20:39:02 三次编码配置均为 744×1654、10 Mbps；原故障配置为 920×2044，仍需在相同窗口规模复核。`idea.log` 中有周期性的 `Writing to video socket failed - Try again`，每条随后重试成功；20:42:48 还有一次 `NdkMediaCodec: sf error code: -38` 与 `AMediaCodec_dequeueOutputBuffer ... -10000`，随后 A10 组件卸载但进程没有退出。这些 Studio 侧错误需要确认是否由切换或关闭会话引起。证据保存在宿主 `_bin/a10/logs/20261223-vp8-rate-control/after-device-test/`。
+
+当前结论：编码服务在 744×1654 下持续输出 2298 帧并结束，原 164 帧卡点已越过，媒体进程没有退出；920×2044 场景待复核，画面、输入以及会话结束阶段的 Studio 错误以用户观察为准。
+
+## 2026-11-21 历史记录
 
 一句话：APK 导入已由维护者确认修复。ROM 1.0.1 的 HWC host-fence fallback 已编译并通过 ABI/打包校验，但已在实体机实例 `1795154236450` 证实无效：状态栏/导航栏与动画仍抽搐。该实例确实加载 SHA `eeb34ac2…` 的新 HWC；日志仍有 8 条 `No local sync point found`、5 次 35–111 帧跳帧、最高 3,217 ms slow delivery、导航栏窗口冻结 620 ms。不能继续宣称该 fence 机制是根因或已修复。
 错误实验 ROM `dist/versebox-android10-1.0.1-hwc-native-fence-fallback.zip` 保留供取证；原 `prepared/` 与 `1.0.0` ROM 未改。下一步回到同一实例的 `presentDisplay`/SurfaceFlinger buffer acquire-release 时间线，定位实际停住的是哪个 producer/consumer，不做新构建直到能说明可证伪判据。
@@ -471,4 +506,3 @@ ROM 1.0.1 当前作为**无效实验**保留。下一步先取同一刷新卡停
 这一节只算"已交付，未验证"；CI 跑绿之后才允许改口径。真机这一轮只做到"产物在、清单在、链路读得通"，`cameraserver` 能否枚举出设备、
 桌面是否出现相机图标、via 扫码页有没有画面，都要人装一次新 APK 并新建实例（旧实例的种子属性已经播过，
 不会跟着变）。
-

@@ -148,5 +148,60 @@
         "sha256": "b6cdb2bc8e82da4d1e0ea46edf90ca733ff9a5cced8271951a388867fefdf7c1"
       }
     ]
+  },
+  {
+    "version": "v1.0.5",
+    "title": "VerseBox A10 v1.0.5",
+    "romVersion": "1.0.5",
+    "romKey": "android10@1.0.5",
+    "minAppVersionCode": 105,
+    "packSeconds": 53.9,
+    "files": [
+      {
+        "name": "versebox-android10-1.0.5.zip",
+        "bytes": 647656189,
+        "sha256": "0973dce908b9c270b382c4926d9212c8617ac5db54ed82d7f8fd5e2a7f3f1531"
+      },
+      {
+        "name": "versebox-android10-1.0.5-min.zip",
+        "bytes": 715,
+        "sha256": "8cec72d3c088a1bd89cf08fd7dac2fe5da2ca38af01e71d2fe7c3a81da81d8c2"
+      },
+      {
+        "name": "apk-resident-libs-android10-1.0.5.tar",
+        "bytes": 12984320,
+        "sha256": "3ed0fe033a27cfba9545458e7039680a874f33e020095eaac99786aabf915ac1"
+      }
+    ],
+    "commit": "2397fd0f570999693203e575ce9c103c2cad0b9a",
+    "runUrl": "https://github.com/GeometryOS/VerseBox-guest-runtime-a10/actions/runs/51338470860",
+    "publishedAt": "2026-12-23T13:12:23.646Z",
+    "assets": [
+      {
+        "name": "a10-runtime-v1.0.5.tar.gz",
+        "bytes": 647257832,
+        "sha256": "5ef8b7a4064b9521d817c9b4e066fbe783c50bee8fa0e2ccef8002718fdae619"
+      },
+      {
+        "name": "dist/android10@1.0.5/apk-resident-libs-android10-1.0.5.tar",
+        "bytes": 12984320,
+        "sha256": "3ed0fe033a27cfba9545458e7039680a874f33e020095eaac99786aabf915ac1"
+      },
+      {
+        "name": "dist/android10@1.0.5/pack-audit-intent.json",
+        "bytes": 660,
+        "sha256": "5f13e16dbbb359e056a5d1cef3a5396989225d25cd4789bd8055d18569708961"
+      },
+      {
+        "name": "dist/android10@1.0.5/versebox-android10-1.0.5-min.zip",
+        "bytes": 715,
+        "sha256": "8cec72d3c088a1bd89cf08fd7dac2fe5da2ca38af01e71d2fe7c3a81da81d8c2"
+      },
+      {
+        "name": "dist/android10@1.0.5/versebox-android10-1.0.5.zip",
+        "bytes": 647656189,
+        "sha256": "0973dce908b9c270b382c4926d9212c8617ac5db54ed82d7f8fd5e2a7f3f1531"
+      }
+    ]
   }
 ]
